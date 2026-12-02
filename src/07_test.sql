@@ -173,5 +173,81 @@ END;
 $$;
 
 ROLLBACK;
+-- Tác giả: Võ Trọng Thủy
+-- A. 2 CA KIỂM THỬ CHO trg_cap_nhat_tong_hop_stmt
+ALTER TABLE cham_cong DISABLE TRIGGER trg_cap_nhat_tong_hop_row;
+ALTER TABLE cham_cong ENABLE TRIGGER trg_cap_nhat_tong_hop_stmt;
 
+DELETE FROM cham_cong WHERE ma_nv IN ('NV1', 'NV2') AND ngay_lam BETWEEN '2026-11-01' AND '2026-11-30';
+DELETE FROM tong_hop_cham_cong WHERE ma_nv IN ('NV1', 'NV2') AND thang = 11 AND nam = 2026;
+
+-- Ca test 1
+INSERT INTO cham_cong (ma_nv, ma_ca, ngay_lam, gio_vao, gio_ra, so_gio_lam) VALUES
+('NV1', 'CA1', '2026-11-01', '08:00', '12:00', 4.00),
+('NV1', 'CA2', '2026-11-01', '13:00', '17:00', 4.00),
+('NV2', 'CA1', '2026-11-01', '08:00', '17:00', 8.00);
+
+SELECT * FROM tong_hop_cham_cong
+WHERE ma_nv IN ('NV1', 'NV2') AND thang = 11 AND nam = 2026
+ORDER BY ma_nv;
+
+-- Ca test 2
+INSERT INTO cham_cong (ma_nv, ma_ca, ngay_lam, gio_vao, gio_ra, so_gio_lam) VALUES
+('NV1', 'CA1', '2026-11-02', '08:00', '17:00', 8.00),
+('NV2', 'CA1', '2026-11-02', '08:00', '17:00', 8.00),
+('NV2', 'CA1', '2026-11-03', '08:00', '16:00', 7.00);
+
+SELECT * FROM tong_hop_cham_cong
+WHERE ma_nv IN ('NV1', 'NV2') AND thang = 11 AND nam = 2026
+ORDER BY ma_nv;
+
+-- B. THỰC NGHIỆM 50.000 DÒNG - CÁCH 1 (FOR EACH ROW)
+TRUNCATE TABLE cham_cong, tong_hop_cham_cong RESTART IDENTITY;
+ALTER TABLE cham_cong ENABLE TRIGGER trg_cap_nhat_tong_hop_row;
+ALTER TABLE cham_cong DISABLE TRIGGER trg_cap_nhat_tong_hop_stmt;
+
+EXPLAIN ANALYZE
+INSERT INTO cham_cong (ma_nv, ma_ca, ngay_lam, gio_vao, gio_ra, so_gio_lam)
+SELECT
+    'NV' || (((g - 1) % 200) + 1),
+    'CA' || (((g - 1) % 20) + 1),
+    DATE '2025-01-01' + ((g - 1) / 200)::INT,
+    '08:00'::TIME,
+    '17:00'::TIME,
+    8.00
+FROM generate_series(1, 50000) AS g;
+
+DROP TABLE IF EXISTS kq_row;
+CREATE TEMP TABLE kq_row AS SELECT * FROM tong_hop_cham_cong;
+
+-- C. THỰC NGHIỆM 50.000 DÒNG - CÁCH 2 (FOR EACH STATEMENT)
+TRUNCATE TABLE cham_cong, tong_hop_cham_cong RESTART IDENTITY;
+ALTER TABLE cham_cong DISABLE TRIGGER trg_cap_nhat_tong_hop_row;
+ALTER TABLE cham_cong ENABLE TRIGGER trg_cap_nhat_tong_hop_stmt;
+
+EXPLAIN ANALYZE
+INSERT INTO cham_cong (ma_nv, ma_ca, ngay_lam, gio_vao, gio_ra, so_gio_lam)
+SELECT
+    'NV' || (((g - 1) % 200) + 1),
+    'CA' || (((g - 1) % 20) + 1),
+    DATE '2025-01-01' + ((g - 1) / 200)::INT,
+    '08:00'::TIME,
+    '17:00'::TIME,
+    8.00
+FROM generate_series(1, 50000) AS g;
+
+DROP TABLE IF EXISTS kq_stmt;
+CREATE TEMP TABLE kq_stmt AS SELECT * FROM tong_hop_cham_cong;
+
+-- D. ĐỐI CHIẾU KẾT QUẢ 2 CÁCH
+SELECT
+    (SELECT COUNT(*) FROM kq_row) AS so_dong_row,
+    (SELECT COUNT(*) FROM kq_stmt) AS so_dong_stmt;
+
+(SELECT * FROM kq_row EXCEPT SELECT * FROM kq_stmt)
+UNION ALL
+(SELECT * FROM kq_stmt EXCEPT SELECT * FROM kq_row);
+
+ALTER TABLE cham_cong DISABLE TRIGGER trg_cap_nhat_tong_hop_stmt;
+ALTER TABLE cham_cong ENABLE TRIGGER trg_cap_nhat_tong_hop_row;
 

@@ -21,11 +21,13 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- 2. Tạo Trigger gắn vào bảng
+DROP TRIGGER IF EXISTS trg_chan_cham_cong_khong_hop_le ON cham_cong;
 CREATE TRIGGER trg_chan_cham_cong_khong_hop_le
 BEFORE INSERT OR UPDATE ON cham_cong
 FOR EACH ROW
 EXECUTE FUNCTION fn_chan_cham_cong_khong_hop_le();
--- 3 . tạo trigger trg_chan_xoa_cham_cong_da_chot
+
+-- 3. Tạo trigger trg_chan_xoa_cham_cong_da_chot
 ALTER TABLE tong_hop_cham_cong
 ADD COLUMN IF NOT EXISTS da_chot BOOLEAN NOT NULL DEFAULT FALSE;
 
@@ -69,6 +71,7 @@ BEFORE DELETE ON cham_cong
 FOR EACH ROW
 EXECUTE FUNCTION fn_chan_xoa_cham_cong_da_chot();
 
+-- Hàm hỗ trợ cập nhật tổng hợp chấm công (đã sửa lỗi cộng dồn khi nạp hàng loạt)
 CREATE OR REPLACE FUNCTION fn_cap_nhat_tong_hop_cham_cong(
     p_ma_nv VARCHAR(10),
     p_ngay_lam DATE,
@@ -88,23 +91,12 @@ BEGIN
       AND nam = v_nam;
 
     IF NOT FOUND THEN
-        INSERT INTO tong_hop_cham_cong (
-            thang, nam, ma_nv, tong_ngay_cong, tong_gio_lam
-        )
-        SELECT v_thang,
-               v_nam,
-               p_ma_nv,
-               COUNT(DISTINCT ngay_lam)::INT,
-               COALESCE(SUM(so_gio_lam), 0)::NUMERIC(10,2)
-        FROM cham_cong
-        WHERE ma_nv = p_ma_nv
-          AND EXTRACT(MONTH FROM ngay_lam)::INT = v_thang
-          AND EXTRACT(YEAR FROM ngay_lam)::INT = v_nam
-        HAVING COUNT(*) > 0
-        ON CONFLICT (thang, nam, ma_nv)
-        DO UPDATE SET
-            tong_ngay_cong = EXCLUDED.tong_ngay_cong,
-            tong_gio_lam = EXCLUDED.tong_gio_lam;
+        IF p_delta_ngay > 0 OR p_delta_gio > 0 THEN
+            INSERT INTO tong_hop_cham_cong (
+                thang, nam, ma_nv, tong_ngay_cong, tong_gio_lam
+            )
+            VALUES (v_thang, v_nam, p_ma_nv, p_delta_ngay, p_delta_gio);
+        END IF;
     END IF;
 
     DELETE FROM tong_hop_cham_cong
@@ -180,3 +172,45 @@ CREATE TRIGGER trg_cap_nhat_tong_hop_row
 AFTER INSERT OR UPDATE OR DELETE ON cham_cong
 FOR EACH ROW
 EXECUTE FUNCTION fn_trg_cap_nhat_tong_hop_row();
+
+-- 4. Trigger trọng tâm 2: Cập nhật tổng hợp công mức câu lệnh (DT23)
+-- Tác giả: Võ Trọng Thủy
+CREATE OR REPLACE FUNCTION fn_trg_cap_nhat_tong_hop_stmt()
+RETURNS TRIGGER AS $$
+BEGIN
+    WITH nhom_anh_huong AS (
+        SELECT DISTINCT
+            EXTRACT(MONTH FROM ngay_lam)::INT AS thang,
+            EXTRACT(YEAR FROM ngay_lam)::INT AS nam,
+            ma_nv
+        FROM new_rows
+    )
+    INSERT INTO tong_hop_cham_cong (thang, nam, ma_nv, tong_ngay_cong, tong_gio_lam)
+    SELECT
+        n.thang,
+        n.nam,
+        n.ma_nv,
+        COUNT(DISTINCT cc.ngay_lam)::INT AS tong_ngay_cong,
+        COALESCE(SUM(cc.so_gio_lam), 0)::NUMERIC(10,2) AS tong_gio_lam
+    FROM nhom_anh_huong n
+    JOIN cham_cong cc
+      ON cc.ma_nv = n.ma_nv
+     AND EXTRACT(MONTH FROM cc.ngay_lam)::INT = n.thang
+     AND EXTRACT(YEAR FROM cc.ngay_lam)::INT = n.nam
+    GROUP BY n.thang, n.nam, n.ma_nv
+    ON CONFLICT (thang, nam, ma_nv)
+    DO UPDATE SET
+        tong_ngay_cong = EXCLUDED.tong_ngay_cong,
+        tong_gio_lam = EXCLUDED.tong_gio_lam;
+
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Tác giả: Võ Trọng Thủy
+DROP TRIGGER IF EXISTS trg_cap_nhat_tong_hop_stmt ON cham_cong;
+CREATE TRIGGER trg_cap_nhat_tong_hop_stmt
+AFTER INSERT ON cham_cong
+REFERENCING NEW TABLE AS new_rows
+FOR EACH STATEMENT
+EXECUTE FUNCTION fn_trg_cap_nhat_tong_hop_stmt();
