@@ -51,5 +51,6 @@ CREATE TABLE tong_hop_cham_cong (
     ma_nv VARCHAR(10) NOT NULL REFERENCES nhan_vien(ma_nv),
     tong_ngay_cong INT DEFAULT 0 CHECK (tong_ngay_cong >= 0),
     tong_gio_lam NUMERIC(10,2) DEFAULT 0 CHECK (tong_gio_lam >= 0),
+    da_chot BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (thang, nam, ma_nv)
 );
