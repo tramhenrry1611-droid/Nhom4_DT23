@@ -1,8 +1,8 @@
 CREATE OR REPLACE PROCEDURE sp_chot_cong_thang(
-    IN  p_thang         INT DEFAULT EXTRACT(MONTH FROM CURRENT_DATE)::INT,
-    IN  p_nam           INT DEFAULT EXTRACT(YEAR FROM CURRENT_DATE)::INT,
     OUT p_so_nv_da_chot INT,
-    OUT p_thong_bao     TEXT
+    OUT p_thong_bao     TEXT,
+    IN  p_thang         INT DEFAULT EXTRACT(MONTH FROM CURRENT_DATE)::INT,
+    IN  p_nam           INT DEFAULT EXTRACT(YEAR FROM CURRENT_DATE)::INT
 )
 LANGUAGE plpgsql
 AS $$
