@@ -175,3 +175,45 @@ $$;
 ROLLBACK;
 
 
+-- =========================================
+-- KIEM THU 1: NAP CHAM CONG HANG LOAT
+-- =========================================
+
+-- Test 1: Nap cham cong 3 ngay cho NV01
+CALL sp_nap_cham_cong_hang_loat(
+    'NV01', 'CA01', DATE '2026-12-01', 3, 0
+);
+
+-- Kiem tra ket qua
+SELECT *
+FROM cham_cong
+WHERE ma_nv = 'NV01'
+ORDER BY ngay_lam;
+
+
+-- Test 2: So ngay khong hop le (phai bao loi)
+CALL sp_nap_cham_cong_hang_loat(
+    'NV01', 'CA01', DATE '2026-12-01', 0, 0
+);
+
+
+-- =========================================
+-- KIEM THU 2: DIEU CHINH CHAM CONG
+-- =========================================
+
+-- Test 1: Dieu chinh gio vao, gio ra
+CALL sp_dieu_chinh_cham_cong(
+    1, TIME '07:15', TIME '11:00'
+);
+
+-- Kiem tra ket qua
+SELECT *
+FROM cham_cong
+WHERE ma_cc = 1;
+
+
+-- Test 2: Gio ra truoc gio vao (phai bao loi)
+CALL sp_dieu_chinh_cham_cong(
+    1, TIME '11:00', TIME '07:00'
+);
+
