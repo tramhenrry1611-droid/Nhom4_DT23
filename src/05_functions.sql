@@ -59,3 +59,42 @@ BEGIN
     GROUP BY t.ma_nv, t.tong_cong_luu_san;
 END;
 $$;
+-- Lưu vào src/05_functions.sql
+-- Tac gia: Thùy Trâm
+CREATE OR REPLACE FUNCTION fn_tinh_so_gio_lam(
+    p_gio_vao  TIME,
+    p_gio_ra   TIME,
+    p_he_so_ca NUMERIC DEFAULT 1.00
+)
+RETURNS NUMERIC(6, 2)
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+    v_tong_gio   NUMERIC;
+    v_gio_quydoi NUMERIC;
+BEGIN
+    IF p_gio_vao IS NULL OR p_gio_ra IS NULL THEN
+        RAISE EXCEPTION 'Gio vao va gio ra khong duoc de trong (NULL).';
+    END IF;
+
+    IF p_gio_ra <= p_gio_vao THEN
+        RAISE EXCEPTION 'Gio ra (%) phai lon hon gio vao (%).', p_gio_ra, p_gio_vao;
+    END IF;
+
+    IF p_he_so_ca IS NULL OR p_he_so_ca <= 0 THEN
+        RAISE EXCEPTION 'He so ca (%) phai lon hon 0.', p_he_so_ca;
+    END IF;
+
+    v_tong_gio := EXTRACT(EPOCH FROM (p_gio_ra - p_gio_vao)) / 3600.0;
+
+    -- Gio chuan <= 8h giu nguyen; phan vuot 8h tinh he so tang ca 1.5
+    IF v_tong_gio <= 8.0 THEN
+        v_gio_quydoi := v_tong_gio * p_he_so_ca;
+    ELSE
+        v_gio_quydoi := (8.0 + (v_tong_gio - 8.0) * 1.5) * p_he_so_ca;
+    END IF;
+
+    RETURN ROUND(v_gio_quydoi, 2);
+END;
+$$;
